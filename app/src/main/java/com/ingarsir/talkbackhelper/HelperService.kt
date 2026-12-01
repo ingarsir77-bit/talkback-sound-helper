@@ -3,6 +3,8 @@ package com.ingarsir.talkbackhelper
 import android.accessibilityservice.AccessibilityService
 import android.content.*
 import android.media.ToneGenerator
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.view.accessibility.AccessibilityEvent
 import java.util.Locale
@@ -13,23 +15,26 @@ class HelperService : AccessibilityService(), TextToSpeech.OnInitListener {
     private var ttsReady = false
     private lateinit var prefs: SharedPreferences
     private lateinit var clipMgr: ClipboardManager
+    private val handler = Handler(Looper.getMainLooper())
     private var wasInEditBox = false
     private var lastSelLen = 0
     private var lastCursorLine = -1
     private var lastScrollTime = 0L
     private var lastWinTime = 0L
     private var lastClipTime = 0L
+    private var lastPastedClip = ""
+    private var lastPasteTime = 0L
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
         if (!prefs.getBoolean("copy_enabled", true)) return@OnPrimaryClipChangedListener
         val now = System.currentTimeMillis()
-        if (now - lastClipTime < 400) return@OnPrimaryClipChangedListener
+        if (now - lastClipTime < 450) return@OnPrimaryClipChangedListener
         lastClipTime = now
         val text = getClipText()
         if (text.isEmpty()) return@OnPrimaryClipChangedListener
         playTone(ToneGenerator.TONE_PROP_ACK, 150)
         val lines = text.split("\n").size
-        speakNow("$lines લાઇન કોપી થઈ")
+        handler.postDelayed({ speakNow("$lines લાઇન કોપી થઈ") }, 900)
     }
 
     override fun onServiceConnected() {
@@ -75,7 +80,8 @@ class HelperService : AccessibilityService(), TextToSpeech.OnInitListener {
             }
             AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED -> {
                 if (!prefs.getBoolean("select_enabled", true)) return
-                val full = event.text.firstOrNull()?.toString() ?: ""
+                val evText = event.text.firstOrNull()?.toString() ?: ""
+                val full = evText.ifEmpty { event.source?.text?.toString() ?: "" }
                 val selLen = kotlin.math.abs(event.toIndex - event.fromIndex)
                 if (selLen == 0 && lastSelLen > 0) {
                     playTone(ToneGenerator.TONE_SUP_ERROR, 140)
@@ -83,7 +89,8 @@ class HelperService : AccessibilityService(), TextToSpeech.OnInitListener {
                     playTone(ToneGenerator.TONE_CDMA_CONFIRM, 180)
                 } else if (selLen > 0 && selLen != lastSelLen) {
                     playTone(ToneGenerator.TONE_PROP_PROMPT, 80)
-                } else if (selLen == 0 && event.fromIndex >= 0 && full.contains("\n")) {
+                }
+                if (selLen == 0 && event.fromIndex >= 0 && full.contains("\n")) {
                     val pos = event.fromIndex.coerceIn(0, full.length)
                     val lineNo = full.substring(0, pos).count { it == '\n' } + 1
                     if (lineNo != lastCursorLine) {
@@ -113,25 +120,28 @@ class HelperService : AccessibilityService(), TextToSpeech.OnInitListener {
                             speakNow("$removed અક્ષર ડિલીટ થયા")
                         }
                     }
-                } else if (added >= 2 && added > removed) {
+                } else if (added >= 2 && added > removed && now - lastScrollTime > 1200) {
                     val start = event.fromIndex.coerceIn(0, after.length)
                     val end = (event.fromIndex + added).coerceIn(start, after.length)
                     val pasted = after.substring(start, end)
                     val clip = getClipText()
-                    val isRealPaste = clip.isNotEmpty() && (
+                    val isRepeatScroll = (clip == lastPastedClip && now - lastPasteTime < 15000 && pasted.length < clip.length)
+                    val isRealPaste = !isRepeatScroll && clip.isNotEmpty() && (
                         pasted == clip || pasted.trim() == clip.trim() ||
                         (added >= 8 && (clip.contains(pasted.take(20)) || pasted.contains(clip.take(20))))
                     )
                     if (isRealPaste) {
-                        val lines = if (pasted.isEmpty()) 1 else pasted.split("\n").size
+                        lastPastedClip = clip
+                        lastPasteTime = now
+                        val totalLines = if (clip.length >= pasted.length) clip.split("\n").size else pasted.split("\n").size
                         playTone(ToneGenerator.TONE_CDMA_PIP, 140)
-                        speakNow("$lines લાઇન પેસ્ટ થઈ")
+                        speakNow("$totalLines લાઇન પેસ્ટ થઈ")
                     }
                 }
             }
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
-                if (prefs.getBoolean("scroll_enabled", true) && now - lastScrollTime > 600) {
-                    lastScrollTime = now
+                lastScrollTime = now
+                if (prefs.getBoolean("scroll_enabled", true) && now - lastWinTime > 600) {
                     playTone(ToneGenerator.TONE_PROP_NACK, 60)
                 }
             }
@@ -165,6 +175,7 @@ class HelperService : AccessibilityService(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         super.onDestroy()
+        handler.removeCallbacksAndMessages(null)
         try { clipMgr.removePrimaryClipChangedListener(clipListener) } catch (_: Exception) {}
         tone?.release()
         tts?.shutdown()
