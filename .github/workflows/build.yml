@@ -20,7 +20,7 @@ jobs:
       - name: Clean extra folder
         run: rm -rf app/src/main/java/com/ingarsir/talkbackhelper/app && mkdir -p app/src/main/res/xml app/src/main/res/values
       - name: Write settings and root gradle
-        run: printf 'rootProject.name = "TalkBackHelper"\ninclude(":app")\n' > settings.gradle && printf 'plugins {\n  id("com.android.application") version "8.3.2" apply false\n  id("org.jetbrains.kotlin.android") version "1.9.24" apply false\n}\n' > build.gradle
+        run: printf 'pluginManagement {\n  repositories { google(); mavenCentral(); gradlePluginPortal() }\n}\ndependencyResolutionManagement {\n  repositories { google(); mavenCentral() }\n}\nrootProject.name = "TalkBackHelper"\ninclude(":app")\n' > settings.gradle && printf 'plugins {\n  id("com.android.application") version "8.3.2" apply false\n  id("org.jetbrains.kotlin.android") version "1.9.24" apply false\n}\n' > build.gradle
       - name: Write app build gradle
         run: printf 'plugins {\n  id("com.android.application")\n  id("org.jetbrains.kotlin.android")\n}\nandroid {\n  namespace "com.ingarsir.talkbackhelper"\n  compileSdk 34\n  defaultConfig {\n    applicationId "com.ingarsir.talkbackhelper"\n    minSdk 26\n    targetSdk 34\n    versionCode 1\n    versionName "1.0"\n  }\n  compileOptions {\n    sourceCompatibility JavaVersion.VERSION_17\n    targetCompatibility JavaVersion.VERSION_17\n  }\n  kotlinOptions { jvmTarget = "17" }\n}\n' > app/build.gradle
       - name: Write manifest and resources
