@@ -18,6 +18,7 @@ class HelperService : AccessibilityService(), TextToSpeech.OnInitListener {
     private val handler = Handler(Looper.getMainLooper())
     private var wasInEditBox = false
     private var lastSelLen = 0
+    private var lastSelLines = 0
     private var lastCursorLine = -1
     private var lastScrollTime = 0L
     private var lastWinTime = 0L
@@ -83,12 +84,22 @@ class HelperService : AccessibilityService(), TextToSpeech.OnInitListener {
                 val evText = event.text.firstOrNull()?.toString() ?: ""
                 val full = evText.ifEmpty { event.source?.text?.toString() ?: "" }
                 val selLen = kotlin.math.abs(event.toIndex - event.fromIndex)
-                if (selLen == 0 && lastSelLen > 0) {
-                    playTone(ToneGenerator.TONE_SUP_ERROR, 140)
+                val s = minOf(event.fromIndex, event.toIndex).coerceIn(0, full.length)
+                val e = maxOf(event.fromIndex, event.toIndex).coerceIn(s, full.length)
+                val selLines = if (selLen > 0) full.substring(s, e).split("\n").size else 0
+                if (selLen == 0) {
+                    if (lastSelLen > 0) playTone(ToneGenerator.TONE_SUP_ERROR, 140)
+                    lastSelLines = 0
                 } else if (full.isNotEmpty() && selLen >= full.length && selLen != lastSelLen) {
                     playTone(ToneGenerator.TONE_CDMA_CONFIRM, 180)
+                    lastSelLines = selLines
+                    speakNow("બધું સિલેક્ટ થયું, $selLines લાઇન")
                 } else if (selLen > 0 && selLen != lastSelLen) {
                     playTone(ToneGenerator.TONE_PROP_PROMPT, 80)
+                    if (selLines >= 2 && selLines != lastSelLines) {
+                        lastSelLines = selLines
+                        speakNow("$selLines લાઇન સિલેક્ટ થઈ")
+                    }
                 }
                 if (selLen == 0 && event.fromIndex >= 0 && full.contains("\n")) {
                     val pos = event.fromIndex.coerceIn(0, full.length)
