@@ -1,36 +1,35 @@
 name: Build APK
- on:
-   push:
-     branches: [ main ]
-   workflow_dispatch:
- permissions:
-   contents: write
- jobs:
-   build:
-     runs-on: ubuntu-latest
-     steps:
-       - uses: actions/checkout@v4
-       - uses: actions/setup-java@v4
-         with:
-           distribution: temurin
-           java-version: '17'
-       - uses: gradle/actions/setup-gradle@v4
-         with:
-           gradle-version: '8.7'
-       - name: Prepare and Build
-         run: |
-           rm -rf app/src/main/java/com/ingarsir/talkbackhelper/app
-           mkdir -p app/src/main/res/xml app/src/main/res/values
-           printf 'rootProject.name = "TalkBackHelper"\ninclude(":app")\n' > settings.gradle
-           printf 'plugins {\n  id("com.android.application") version "8.3.2" apply false\n  id("org.jetbrains.kotlin.android") version "1.9.24" apply false\n}\n' > build.gradle
-           printf 'plugins {\n  id("com.android.application")\n  id("org.jetbrains.kotlin.android")\n}\nandroid {\n  namespace "com.ingarsir.talkbackhelper"\n  compileSdk 34\n  defaultConfig {\n    applicationId "com.ingarsir.talkbackhelper"\n    minSdk 26\n    targetSdk 34\n    versionCode 1\n    versionName "1.0"\n  }\n  compileOptions {\n    sourceCompatibility JavaVersion.VERSION_17\n    targetCompatibility JavaVersion.VERSION_17\n  }\n  kotlinOptions { jvmTarget = "17" }\n}\n' > app/build.gradle
-           printf '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n  <application android:label="TalkBack Helper">\n    <activity android:name=".MainActivity" android:exported="true">\n      <intent-filter>\n        <action android:name="android.intent.action.MAIN"/>\n        <category android:name="android.intent.category.LAUNCHER"/>\n      </intent-filter>\n    </activity>\n    <service android:name=".HelperService" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">\n      <intent-filter>\n        <action android:name="android.accessibilityservice.AccessibilityService"/>\n      </intent-filter>\n      <meta-data android:name="android.accessibilityservice" android:resource="@xml/service_config"/>\n    </service>\n  </application>\n</manifest>\n' > app/src/main/AndroidManifest.xml
-           printf '<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android" android:accessibilityEventTypes="typeAllMask" android:accessibilityFeedbackType="feedbackGeneric" android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows" android:canRetrieveWindowContent="true" android:notificationTimeout="50" android:description="@string/service_desc"/>\n' > app/src/main/res/xml/service_config.xml
-           printf '<resources><string name="service_desc">TalkBack Sound Helper</string></resources>\n' > app/src/main/res/values/strings.xml
-           gradle assembleDebug --no-daemon
-       - uses: softprops/action-gh-release@v2
-         with:
-           tag_name: v1.0.${{ github.run_number }}
-           name: TalkBack Helper v1.0.${{ github.run_number }}
-           files: app/build/outputs/apk/debug/app-debug.apk
-           
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Clean extra folder
+        run: rm -rf app/src/main/java/com/ingarsir/talkbackhelper/app && mkdir -p app/src/main/res/xml app/src/main/res/values
+      - name: Write settings and root gradle
+        run: printf 'rootProject.name = "TalkBackHelper"\ninclude(":app")\n' > settings.gradle && printf 'plugins {\n  id("com.android.application") version "8.3.2" apply false\n  id("org.jetbrains.kotlin.android") version "1.9.24" apply false\n}\n' > build.gradle
+      - name: Write app build gradle
+        run: printf 'plugins {\n  id("com.android.application")\n  id("org.jetbrains.kotlin.android")\n}\nandroid {\n  namespace "com.ingarsir.talkbackhelper"\n  compileSdk 34\n  defaultConfig {\n    applicationId "com.ingarsir.talkbackhelper"\n    minSdk 26\n    targetSdk 34\n    versionCode 1\n    versionName "1.0"\n  }\n  compileOptions {\n    sourceCompatibility JavaVersion.VERSION_17\n    targetCompatibility JavaVersion.VERSION_17\n  }\n  kotlinOptions { jvmTarget = "17" }\n}\n' > app/build.gradle
+      - name: Write manifest and resources
+        run: printf '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n  <application android:label="TalkBack Helper">\n    <activity android:name=".MainActivity" android:exported="true">\n      <intent-filter>\n        <action android:name="android.intent.action.MAIN"/>\n        <category android:name="android.intent.category.LAUNCHER"/>\n      </intent-filter>\n    </activity>\n    <service android:name=".HelperService" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">\n      <intent-filter>\n        <action android:name="android.accessibilityservice.AccessibilityService"/>\n      </intent-filter>\n      <meta-data android:name="android.accessibilityservice" android:resource="@xml/service_config"/>\n    </service>\n  </application>\n</manifest>\n' > app/src/main/AndroidManifest.xml && printf '<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android" android:accessibilityEventTypes="typeAllMask" android:accessibilityFeedbackType="feedbackGeneric" android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows" android:canRetrieveWindowContent="true" android:notificationTimeout="50" android:description="@string/service_desc"/>\n' > app/src/main/res/xml/service_config.xml && printf '<resources><string name="service_desc">TalkBack Sound Helper</string></resources>\n' > app/src/main/res/values/strings.xml
+      - name: Build Debug APK
+        run: gradle assembleDebug --no-daemon
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: TalkBack Helper v1.0.${{ github.run_number }}
+          files: app/build/outputs/apk/debug/app-debug.apk
+          
